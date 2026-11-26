@@ -76,6 +76,7 @@ lines = 8              # max number of results
 radius = 22            # corner radius in pixels
 background-opacity = 0.85  # background, 0.0 (clear) .. 1.0 (solid)
 icon-text-opacity = 1.0    # app icons and text, 0.0 .. 1.0
+animation-duration = 180  # ms; smaller = faster, 0 = off
 icons = yes            # show application icons
 icon-size = 30
 show-desc = yes        # description line under the app name
@@ -90,6 +91,11 @@ folder-exclude = node_modules, target, __pycache__, venv, site-packages
 folder-max = 20000     # stop scanning after this many folders
 file-manager = nemo    # default: system default for inode/directory
 ```
+
+`animation-duration` controls the open/close animation, the results sliding
+down and the row highlight. If your compositor also animates layer surfaces,
+you may want to turn that off for jestart (Hyprland:
+`layerrule = noanim, jestart`).
 
 Hidden folders (starting with `.`) and symlinks are never scanned. Folders
 open with the system default for `inode/directory`

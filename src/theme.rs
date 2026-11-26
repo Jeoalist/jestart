@@ -96,10 +96,41 @@ fn css(cfg: &Config) -> String {
         "list.results row {{ border-radius: {}px; }}\n",
         (cfg.radius as f64 * 0.55).round()
     ));
+    css.push_str(&animation_css(cfg.animation_duration));
     if let Some(size) = cfg.font_size {
         css.push_str(&format!("window.jestart {{ font-size: {size}pt; }}\n"));
     }
     css
+}
+
+/// Açılış/kapanış ve satır geçişleri. 0 ms: temanın geçişleri de kapatılır.
+fn animation_css(ms: u32) -> String {
+    if ms == 0 {
+        return "list.results row { transition: none; }\n".into();
+    }
+    let out = (ms as f64 * 0.7).round();
+    let row = (ms as f64 * 0.6).round();
+    format!(
+        r#"
+@keyframes jestart-in {{
+    from {{ opacity: 0; transform: translateY(-12px) scale(0.97); }}
+    to   {{ opacity: 1; transform: none; }}
+}}
+@keyframes jestart-out {{
+    from {{ opacity: 1; transform: none; }}
+    to   {{ opacity: 0; transform: translateY(-12px) scale(0.97); }}
+}}
+.launcher-wrap {{
+    animation: jestart-in {ms}ms cubic-bezier(0.16, 1, 0.3, 1);
+}}
+.launcher-wrap.closing {{
+    animation: jestart-out {out}ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
+}}
+list.results row {{
+    transition: background-color {row}ms ease-out;
+}}
+"#
+    )
 }
 
 pub fn install(display: &gtk::gdk::Display, cfg: &Config) {

@@ -22,6 +22,7 @@ pub struct Config {
     pub folder_exclude: Vec<String>,
     pub folder_max: usize,
     pub file_manager: Option<String>,
+    pub animation_duration: u32,
 }
 
 impl Default for Config {
@@ -48,6 +49,7 @@ impl Default for Config {
                 .to_vec(),
             folder_max: 20000,
             file_manager: None,
+            animation_duration: 180,
         }
     }
 }
@@ -76,6 +78,8 @@ OPTIONS:
                               opacity of app icons and text (default: 1.0)
         --radius <PX>         corner radius (default: 22)
         --font-size <PT>      font size (default: from GTK theme)
+        --animation-duration <MS>
+                              animation length in ms, 0 = off (default: 180)
     -p, --placeholder <TEXT>  placeholder text in the search box
     -t, --terminal <CMD>      terminal for Terminal=true apps (default: $TERMINAL,
                               otherwise GIO picks one)
@@ -162,6 +166,7 @@ impl Config {
             "placeholder" => self.placeholder = v.to_string(),
             "terminal" => self.terminal = Some(v.to_string()).filter(|t| !t.is_empty()),
             "query" => self.query = v.to_string(),
+            "animation-duration" => self.animation_duration = parse_num(key, v)?,
             "folders" => self.folders = parse_bool(key, v)?,
             "folder-depth" => self.folder_depth = parse_num(key, v)?,
             "folder-roots" => self.folder_roots = split_list(v).map(|d| expand_home(&d)).collect(),

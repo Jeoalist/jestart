@@ -33,7 +33,7 @@ fn main() -> glib::ExitCode {
     app.connect_activate(move |app| {
         // İkinci çağrı birincil örneği tetikler: pencere açıksa kapat
         if let Some(win) = app.active_window() {
-            win.close();
+            close_animated(&win, cfg.animation_duration);
             return;
         }
         build_ui(app, cfg.clone());
@@ -94,7 +94,7 @@ fn build_ui(app: &gtk::Application, cfg: Rc<Config>) {
     search_row.append(&icon);
     search_row.append(&entry);
 
-    let sep = gtk::Box::builder().css_classes(["sep"]).visible(false).build();
+    let sep = gtk::Box::builder().css_classes(["sep"]).build();
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::Browse)
         .css_classes(["results"])
@@ -107,10 +107,24 @@ fn build_ui(app: &gtk::Application, cfg: Rc<Config>) {
         .visible(false)
         .build();
 
+    // Sonuç alanı aşağı doğru kayarak açılır/kapanır
+    let results = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    results.append(&sep);
+    results.append(&list);
+    results.append(&empty);
+    let revealer = gtk::Revealer::builder()
+        .transition_type(gtk::RevealerTransitionType::SlideDown)
+        .transition_duration(cfg.animation_duration)
+        .child(&results)
+        .build();
+    {
+        // Kapanma animasyonu bitince pencere de küçülsün
+        let window = window.clone();
+        revealer.connect_child_revealed_notify(move |_| window.set_default_size(-1, -1));
+    }
+
     root.append(&search_row);
-    root.append(&sep);
-    root.append(&list);
-    root.append(&empty);
+    root.append(&revealer);
     window.set_child(Some(&wrap));
 
     let state = Rc::new(RefCell::new(State {
@@ -124,11 +138,18 @@ fn build_ui(app: &gtk::Application, cfg: Rc<Config>) {
     {
         let state = state.clone();
         let cfg = cfg.clone();
-        let (list, sep, empty, window) = (list.clone(), sep.clone(), empty.clone(), window.clone());
+        let (list, empty, revealer, window) =
+            (list.clone(), empty.clone(), revealer.clone(), window.clone());
         entry.connect_changed(move |e| {
             let query = e.text();
             let mut st = state.borrow_mut();
             st.hits = apps::search(&st.items, &st.history, &query, cfg.lines);
+
+            if query.trim().is_empty() {
+                // Satırları silme: kapanırken kaybolmasınlar, sadece kaysınlar
+                revealer.set_reveal_child(false);
+                return;
+            }
 
             list.remove_all();
             for hit in &st.hits {
@@ -138,11 +159,10 @@ fn build_ui(app: &gtk::Application, cfg: Rc<Config>) {
                 list.select_row(Some(&first));
             }
 
-            let typed = !query.trim().is_empty();
             let has = !st.hits.is_empty();
-            sep.set_visible(typed);
             list.set_visible(has);
-            empty.set_visible(typed && !has);
+            empty.set_visible(!has);
+            revealer.set_reveal_child(true);
             // İçerik küçülünce pencere de küçülsün
             window.set_default_size(-1, -1);
         });
@@ -168,7 +188,7 @@ fn build_ui(app: &gtk::Application, cfg: Rc<Config>) {
             let id = st.items[item_idx].id.clone();
             st.history.bump(&id);
             drop(st);
-            window.close();
+            close_animated(&window, cfg.animation_duration);
         })
     };
     {
@@ -182,12 +202,12 @@ fn build_ui(app: &gtk::Application, cfg: Rc<Config>) {
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     {
-        let (window, list, entry) = (window.clone(), list.clone(), entry.clone());
+        let (window, list, entry, cfg) = (window.clone(), list.clone(), entry.clone(), cfg.clone());
         keys.connect_key_pressed(move |_, key, _, mods| {
             let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
             let step = match key {
                 gdk::Key::Escape => {
-                    window.close();
+                    close_animated(&window, cfg.animation_duration);
                     return glib::Propagation::Stop;
                 }
                 gdk::Key::Down | gdk::Key::Tab => 1,
@@ -228,6 +248,28 @@ fn build_ui(app: &gtk::Application, cfg: Rc<Config>) {
             }
         });
     }
+}
+
+/// Kapanış animasyonunu oynatıp pencereyi kapatır (0 ms: hemen kapatır).
+fn close_animated(win: &impl IsA<gtk::Window>, ms: u32) {
+    let win = win.as_ref().clone();
+    let Some(child) = win.child() else {
+        win.close();
+        return;
+    };
+    if child.has_css_class("closing") {
+        return;
+    }
+    if ms == 0 {
+        win.close();
+        return;
+    }
+    child.add_css_class("closing");
+    child.set_sensitive(false);
+    glib::timeout_add_local_once(
+        std::time::Duration::from_millis((ms as f64 * 0.7) as u64),
+        move || win.close(),
+    );
 }
 
 fn move_selection(list: &gtk::ListBox, step: i32) {
