@@ -17,7 +17,7 @@ window.jestart {
 }
 
 /* Arka plan ayrı katman: .background sınıfı temanın pencere rengini verir,
-   saydamlık (opacity) sadece bu katmana uygulanır, yazılar etkilenmez. */
+   background-opacity bu katmana, icon-text-opacity içeriğe ayrı uygulanır. */
 .launcher-bg {
     border: 1px solid alpha(currentColor, 0.12);
     box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);

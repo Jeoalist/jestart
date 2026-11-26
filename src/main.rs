@@ -72,7 +72,8 @@ fn build_ui(app: &gtk::Application, cfg: Rc<Config>) {
         .css_classes(["launcher"])
         .build();
     let bg = gtk::Box::builder().css_classes(["background", "launcher-bg"]).build();
-    bg.set_opacity(cfg.opacity);
+    bg.set_opacity(cfg.background_opacity);
+    root.set_opacity(cfg.content_opacity);
     let wrap = gtk::Overlay::builder().css_classes(["launcher-wrap"]).build();
     wrap.set_child(Some(&bg));
     wrap.add_overlay(&root);

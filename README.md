@@ -70,7 +70,8 @@ width = 520            # pixels
 margin-top = 160       # distance from the top of the screen
 lines = 8              # max number of results
 radius = 22            # corner radius in pixels
-opacity = 0.85         # background opacity 0.0..1.0 (text stays opaque)
+background-opacity = 0.85  # background, 0.0 (clear) .. 1.0 (solid)
+icon-text-opacity = 1.0    # app icons and text, 0.0 .. 1.0
 icons = yes            # show application icons
 icon-size = 30
 show-desc = yes        # description line under the app name
@@ -79,7 +80,7 @@ placeholder = Search applications…
 terminal = foot        # for Terminal=true apps
 ```
 
-Every key also works as a command line option (`--opacity 0.8`,
+Every key also works as a command line option (`--background-opacity 0.8`,
 `--icons no`, …), which overrides the file. Other options:
 
 ```

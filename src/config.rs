@@ -9,7 +9,8 @@ pub struct Config {
     pub icons: bool,
     pub icon_size: i32,
     pub show_desc: bool,
-    pub opacity: f64,
+    pub background_opacity: f64,
+    pub content_opacity: f64,
     pub radius: i32,
     pub font_size: Option<f64>,
     pub placeholder: String,
@@ -26,7 +27,8 @@ impl Default for Config {
             icons: true,
             icon_size: 30,
             show_desc: true,
-            opacity: 1.0,
+            background_opacity: 1.0,
+            content_opacity: 1.0,
             radius: 22,
             font_size: None,
             placeholder: "Search applications…".into(),
@@ -54,7 +56,10 @@ OPTIONS:
         --icons <yes|no>      show application icons (default: yes)
         --icon-size <PX>      application icon size (default: 30)
         --show-desc <yes|no>  show the description line (default: yes)
-        --opacity <0..1>      background opacity (default: 1.0)
+        --background-opacity <0..1>
+                              background opacity (default: 1.0)
+        --icon-text-opacity <0..1>
+                              opacity of app icons and text (default: 1.0)
         --radius <PX>         corner radius (default: 22)
         --font-size <PT>      font size (default: from GTK theme)
     -p, --placeholder <TEXT>  placeholder text in the search box
@@ -110,7 +115,11 @@ impl Config {
             "icons" => self.icons = parse_bool(key, v)?,
             "icon-size" => self.icon_size = parse_num(key, v)?,
             "show-desc" => self.show_desc = parse_bool(key, v)?,
-            "opacity" => self.opacity = parse_num::<f64>(key, v)?.clamp(0.0, 1.0),
+            // "opacity": ilk sürümle uyumluluk için eski isim
+            "background-opacity" | "opacity" => {
+                self.background_opacity = parse_num::<f64>(key, v)?.clamp(0.0, 1.0)
+            }
+            "icon-text-opacity" => self.content_opacity = parse_num::<f64>(key, v)?.clamp(0.0, 1.0),
             "radius" => self.radius = parse_num::<i32>(key, v)?.max(0),
             "font-size" => self.font_size = Some(parse_num(key, v)?),
             "placeholder" => self.placeholder = v.to_string(),
