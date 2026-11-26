@@ -265,6 +265,7 @@ fn make_row(app: &Item, hit: &Hit, accent: Option<&str>, cfg: &Config) -> gtk::L
 
     let texts = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
+        .hexpand(true)
         .valign(gtk::Align::Center)
         .build();
     texts.append(
@@ -273,6 +274,8 @@ fn make_row(app: &Item, hit: &Hit, accent: Option<&str>, cfg: &Config) -> gtk::L
             .label(apps::highlight(&app.name, &hit.idx, accent))
             .xalign(0.0)
             .ellipsize(gtk::pango::EllipsizeMode::End)
+            // Doğal genişlik isteme: pencere `width`'te kalsın, sığmayan kısım "…" olsun
+            .max_width_chars(1)
             .css_classes(["app-name"])
             .build(),
     );
@@ -281,7 +284,12 @@ fn make_row(app: &Item, hit: &Hit, accent: Option<&str>, cfg: &Config) -> gtk::L
             &gtk::Label::builder()
                 .label(app.desc.as_str())
                 .xalign(0.0)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
+                // Klasör yolları ortadan kısalsın: ~/Ders…/SPSS örnekleri
+                .ellipsize(match app.kind {
+                    Kind::Folder { .. } => gtk::pango::EllipsizeMode::Middle,
+                    Kind::App(_) => gtk::pango::EllipsizeMode::End,
+                })
+                .max_width_chars(1)
                 .css_classes(["app-desc", "dim-label"])
                 .build(),
         );
