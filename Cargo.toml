@@ -1,0 +1,19 @@
+[package]
+name = "jestart"
+version = "0.1.0"
+edition = "2024"
+description = "A GTK4 application launcher for Wayland that follows your GTK theme and grows as you type"
+license = "MIT"
+repository = "https://github.com/Jeoalist/jestart"
+readme = "README.md"
+keywords = ["launcher", "wayland", "gtk4", "layer-shell"]
+categories = ["gui"]
+
+[profile.release]
+lto = true
+strip = true
+
+[dependencies]
+gio-unix = "0.22.11"
+gtk = { version = "0.11.5", package = "gtk4", features = ["v4_12"] }
+gtk4-layer-shell = "0.9.0"

@@ -1,0 +1,111 @@
+<picture align="right">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/AI-X-dark.svg">
+  <img align="right" src="assets/AI-X-light.svg" alt="AI:X — AI made" height="48">
+</picture>
+
+# jestart
+
+A small application launcher for Wayland, written in Rust with GTK4 and
+[gtk4-layer-shell](https://github.com/wmww/gtk4-layer-shell).
+
+- **Starts as just a search box.** No list is shown until you type, and the
+  window grows downward with the results and shrinks back when they go away.
+- **Follows your GTK theme.** Colors, fonts and icons come from whatever GTK4
+  theme is active (including themes installed to `~/.config/gtk-4.0/gtk.css`).
+  The launcher itself only defines shape: rounded corners, spacing and a shadow.
+- **Fuzzy search** over names, generic names, keywords and executables, with
+  matched letters highlighted in the theme's accent color.
+- **Learns what you use:** frequently launched apps rank higher.
+- **Toggle:** running it again while it is open closes it, so one keybinding
+  opens and closes it.
+
+## Requirements
+
+- A Wayland compositor with `wlr-layer-shell` (Hyprland, Sway, niri, river,
+  Wayfire, KDE Plasma, …). Without it, a normal window is used.
+- GTK ≥ 4.12 and gtk4-layer-shell ≥ 1.0 (runtime and development files)
+- Rust (stable)
+
+| Distro        | Packages                                  |
+|---------------|-------------------------------------------|
+| Arch          | `gtk4 gtk4-layer-shell`                   |
+| Fedora        | `gtk4-devel gtk4-layer-shell-devel`       |
+| Debian/Ubuntu | `libgtk-4-dev libgtk4-layer-shell-dev`    |
+
+## Install
+
+```sh
+git clone https://github.com/Jeoalist/jestart
+cd jestart
+cargo install --path .
+```
+
+This puts `jestart` in `~/.cargo/bin`.
+
+## Usage
+
+Bind it to a key in your compositor:
+
+```ini
+# Hyprland (hyprland.conf)
+bind = SUPER, R, exec, jestart
+
+# Sway (config)
+bindsym $mod+r exec jestart
+```
+
+| Key                              | Action               |
+|----------------------------------|----------------------|
+| `Enter`                          | launch selected app  |
+| `↑` `↓`, `Tab`, `Ctrl+J/K/N/P`   | move selection       |
+| `Esc`                            | close                |
+
+### Configuration
+
+Settings live in `~/.config/jestart/config.ini`. Every key is optional; see
+[`config.example.ini`](config.example.ini) for all of them:
+
+```ini
+width = 520            # pixels
+margin-top = 160       # distance from the top of the screen
+lines = 8              # max number of results
+radius = 22            # corner radius in pixels
+opacity = 0.85         # background opacity 0.0..1.0 (text stays opaque)
+icons = yes            # show application icons
+icon-size = 30
+show-desc = yes        # description line under the app name
+font-size = 11         # points; default comes from your GTK theme
+placeholder = Search applications…
+terminal = foot        # for Terminal=true apps
+```
+
+Every key also works as a command line option (`--opacity 0.8`,
+`--icons no`, …), which overrides the file. Other options:
+
+```
+-c, --config <FILE>   use another config file
+-q, --query <TEXT>    start with this text in the search box
+    --no-icons        same as --icons no
+    --no-desc         same as --show-desc no
+```
+
+Apps marked `Terminal=true` are started as `<terminal> -e sh -c <command>`.
+Launch history is stored in `~/.cache/jestart/history`.
+
+### Styling
+
+Colors, fonts and icons come from your GTK theme. For anything the config file
+does not cover, create `~/.config/jestart/style.css`:
+
+```css
+.launcher-bg { border: 2px solid @accent_bg_color; }
+list.results row:selected { background-color: @accent_bg_color; }
+```
+
+CSS classes: `window.jestart`, `.launcher-bg` (background layer), `.launcher`
+(content), `entry.search`, `.search-icon`, `.sep`, `list.results`,
+`.app-name`, `.app-desc`, `.empty`.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,263 @@
+//! jestart: GTK temasına uyan, yazdıkça büyüyen uygulama başlatıcı.
+//!
+//! Açılışta sadece arama kutusu görünür; bir şey yazınca sonuçlar aşağı doğru açılır.
+//! Açıkken tekrar çalıştırılırsa pencereyi kapatır (toggle).
+
+mod apps;
+mod config;
+mod theme;
+
+use apps::{App, Hit, History};
+use config::Config;
+use gtk::prelude::*;
+use gtk::{gdk, gio, glib};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+const APP_ID: &str = "io.github.Jeoalist.jestart";
+/// .launcher CSS margin'i (gölgenin çizilebilmesi için pencere içi boşluk)
+const SHADOW_PAD: i32 = 24;
+
+struct State {
+    apps: Vec<App>,
+    history: History,
+    hits: Vec<Hit>,
+    accent: Option<String>,
+}
+
+fn main() -> glib::ExitCode {
+    let cfg = Rc::new(Config::load());
+    let app = gtk::Application::builder().application_id(APP_ID).build();
+    app.connect_activate(move |app| {
+        // İkinci çağrı birincil örneği tetikler: pencere açıksa kapat
+        if let Some(win) = app.active_window() {
+            win.close();
+            return;
+        }
+        build_ui(app, cfg.clone());
+    });
+    // Argümanları kendimiz işledik, GApplication'a verme
+    app.run_with_args::<&str>(&[])
+}
+
+fn build_ui(app: &gtk::Application, cfg: Rc<Config>) {
+    let display = gdk::Display::default().expect("no display");
+    theme::install(&display, &cfg);
+
+    let window = gtk::ApplicationWindow::builder()
+        .application(app)
+        .title("jestart")
+        .decorated(false)
+        .resizable(false)
+        .css_classes(["jestart"])
+        .build();
+
+    if gtk4_layer_shell::is_supported() {
+        window.init_layer_shell();
+        window.set_namespace(Some("jestart"));
+        window.set_layer(Layer::Overlay);
+        window.set_keyboard_mode(KeyboardMode::Exclusive);
+        window.set_anchor(Edge::Top, true);
+        window.set_margin(Edge::Top, (cfg.margin_top - SHADOW_PAD).max(0));
+        window.set_exclusive_zone(-1);
+    } else {
+        eprintln!("jestart: compositor does not support wlr-layer-shell, using a normal window");
+    }
+
+    // --- Arayüz -----------------------------------------------------------
+    let root = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .width_request(cfg.width)
+        .css_classes(["launcher"])
+        .build();
+    let bg = gtk::Box::builder().css_classes(["background", "launcher-bg"]).build();
+    bg.set_opacity(cfg.opacity);
+    let wrap = gtk::Overlay::builder().css_classes(["launcher-wrap"]).build();
+    wrap.set_child(Some(&bg));
+    wrap.add_overlay(&root);
+    wrap.set_measure_overlay(&root, true);
+
+    let search_row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let icon = gtk::Image::builder()
+        .icon_name("system-search-symbolic")
+        .pixel_size(18)
+        .css_classes(["search-icon"])
+        .build();
+    let entry = gtk::Entry::builder()
+        .placeholder_text(cfg.placeholder.as_str())
+        .hexpand(true)
+        .css_classes(["search"])
+        .build();
+    search_row.append(&icon);
+    search_row.append(&entry);
+
+    let sep = gtk::Box::builder().css_classes(["sep"]).visible(false).build();
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Browse)
+        .css_classes(["results"])
+        .visible(false)
+        .build();
+    let empty = gtk::Label::builder()
+        .label("No results")
+        .xalign(0.0)
+        .css_classes(["empty", "dim-label"])
+        .visible(false)
+        .build();
+
+    root.append(&search_row);
+    root.append(&sep);
+    root.append(&list);
+    root.append(&empty);
+    window.set_child(Some(&wrap));
+
+    let state = Rc::new(RefCell::new(State {
+        apps: apps::load_apps(),
+        history: History::load(),
+        hits: Vec::new(),
+        accent: theme::accent_hex(&root),
+    }));
+
+    // --- Arama ------------------------------------------------------------
+    {
+        let state = state.clone();
+        let cfg = cfg.clone();
+        let (list, sep, empty, window) = (list.clone(), sep.clone(), empty.clone(), window.clone());
+        entry.connect_changed(move |e| {
+            let query = e.text();
+            let mut st = state.borrow_mut();
+            st.hits = apps::search(&st.apps, &st.history, &query, cfg.lines);
+
+            list.remove_all();
+            for hit in &st.hits {
+                list.append(&make_row(&st.apps[hit.app], hit, st.accent.as_deref(), &cfg));
+            }
+            if let Some(first) = list.row_at_index(0) {
+                list.select_row(Some(&first));
+            }
+
+            let typed = !query.trim().is_empty();
+            let has = !st.hits.is_empty();
+            sep.set_visible(typed);
+            list.set_visible(has);
+            empty.set_visible(typed && !has);
+            // İçerik küçülünce pencere de küçülsün
+            window.set_default_size(-1, -1);
+        });
+    }
+
+    // --- Başlatma ---------------------------------------------------------
+    let launch_row = {
+        let state = state.clone();
+        let window = window.clone();
+        let cfg = cfg.clone();
+        Rc::new(move |row: Option<gtk::ListBoxRow>| {
+            let Some(row) = row else { return };
+            let Ok(idx) = usize::try_from(row.index()) else { return };
+            let mut st = state.borrow_mut();
+            let Some(app_idx) = st.hits.get(idx).map(|h| h.app) else { return };
+            let ctx = WidgetExt::display(&window).app_launch_context();
+            apps::launch(
+                &st.apps[app_idx],
+                ctx.upcast_ref::<gio::AppLaunchContext>(),
+                cfg.terminal.as_deref(),
+            );
+            let id = st.apps[app_idx].id.clone();
+            st.history.bump(&id);
+            drop(st);
+            window.close();
+        })
+    };
+    {
+        let list = list.clone();
+        let launch_row = launch_row.clone();
+        entry.connect_activate(move |_| launch_row(list.selected_row()));
+    }
+    list.connect_row_activated(move |_, row| launch_row(Some(row.clone())));
+
+    // --- Klavye -----------------------------------------------------------
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    {
+        let (window, list, entry) = (window.clone(), list.clone(), entry.clone());
+        keys.connect_key_pressed(move |_, key, _, mods| {
+            let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
+            let step = match key {
+                gdk::Key::Escape => {
+                    window.close();
+                    return glib::Propagation::Stop;
+                }
+                gdk::Key::Down | gdk::Key::Tab => 1,
+                gdk::Key::Up | gdk::Key::ISO_Left_Tab => -1,
+                gdk::Key::j | gdk::Key::n if ctrl => 1,
+                gdk::Key::k | gdk::Key::p if ctrl => -1,
+                _ => return glib::Propagation::Proceed,
+            };
+            move_selection(&list, step);
+            entry.grab_focus_without_selecting();
+            glib::Propagation::Stop
+        });
+    }
+    window.add_controller(keys);
+
+    window.present();
+    entry.grab_focus();
+    if !cfg.query.is_empty() {
+        entry.set_text(&cfg.query);
+        entry.set_position(-1);
+    }
+}
+
+fn move_selection(list: &gtk::ListBox, step: i32) {
+    let mut n = 0;
+    while list.row_at_index(n).is_some() {
+        n += 1;
+    }
+    if n == 0 {
+        return;
+    }
+    let cur = list.selected_row().map(|r| r.index()).unwrap_or(0);
+    if let Some(row) = list.row_at_index((cur + step).rem_euclid(n)) {
+        list.select_row(Some(&row));
+    }
+}
+
+fn make_row(app: &App, hit: &Hit, accent: Option<&str>, cfg: &Config) -> gtk::ListBoxRow {
+    let hbox = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+
+    if cfg.icons {
+        let image = match app.info.icon() {
+            Some(gicon) => gtk::Image::from_gicon(&gicon),
+            None => gtk::Image::from_icon_name("application-x-executable"),
+        };
+        image.set_pixel_size(cfg.icon_size);
+        hbox.append(&image);
+    }
+
+    let texts = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .valign(gtk::Align::Center)
+        .build();
+    texts.append(
+        &gtk::Label::builder()
+            .use_markup(true)
+            .label(apps::highlight(&app.name, &hit.idx, accent))
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["app-name"])
+            .build(),
+    );
+    if cfg.show_desc && !app.desc.is_empty() {
+        texts.append(
+            &gtk::Label::builder()
+                .label(app.desc.as_str())
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["app-desc", "dim-label"])
+                .build(),
+        );
+    }
+
+    hbox.append(&texts);
+    gtk::ListBoxRow::builder().child(&hbox).build()
+}
