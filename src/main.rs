@@ -5,9 +5,10 @@
 
 mod apps;
 mod config;
+mod folders;
 mod theme;
 
-use apps::{App, Hit, History};
+use apps::{Hit, History, Item, Kind};
 use config::Config;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -20,7 +21,7 @@ const APP_ID: &str = "io.github.Jeoalist.jestart";
 const SHADOW_PAD: i32 = 24;
 
 struct State {
-    apps: Vec<App>,
+    items: Vec<Item>,
     history: History,
     hits: Vec<Hit>,
     accent: Option<String>,
@@ -113,7 +114,7 @@ fn build_ui(app: &gtk::Application, cfg: Rc<Config>) {
     window.set_child(Some(&wrap));
 
     let state = Rc::new(RefCell::new(State {
-        apps: apps::load_apps(),
+        items: apps::load_apps(),
         history: History::load(),
         hits: Vec::new(),
         accent: theme::accent_hex(&root),
@@ -127,11 +128,11 @@ fn build_ui(app: &gtk::Application, cfg: Rc<Config>) {
         entry.connect_changed(move |e| {
             let query = e.text();
             let mut st = state.borrow_mut();
-            st.hits = apps::search(&st.apps, &st.history, &query, cfg.lines);
+            st.hits = apps::search(&st.items, &st.history, &query, cfg.lines);
 
             list.remove_all();
             for hit in &st.hits {
-                list.append(&make_row(&st.apps[hit.app], hit, st.accent.as_deref(), &cfg));
+                list.append(&make_row(&st.items[hit.item], hit, st.accent.as_deref(), &cfg));
             }
             if let Some(first) = list.row_at_index(0) {
                 list.select_row(Some(&first));
@@ -156,14 +157,15 @@ fn build_ui(app: &gtk::Application, cfg: Rc<Config>) {
             let Some(row) = row else { return };
             let Ok(idx) = usize::try_from(row.index()) else { return };
             let mut st = state.borrow_mut();
-            let Some(app_idx) = st.hits.get(idx).map(|h| h.app) else { return };
+            let Some(item_idx) = st.hits.get(idx).map(|h| h.item) else { return };
             let ctx = WidgetExt::display(&window).app_launch_context();
             apps::launch(
-                &st.apps[app_idx],
+                &st.items[item_idx],
                 ctx.upcast_ref::<gio::AppLaunchContext>(),
                 cfg.terminal.as_deref(),
+                cfg.file_manager.as_deref(),
             );
-            let id = st.apps[app_idx].id.clone();
+            let id = st.items[item_idx].id.clone();
             st.history.bump(&id);
             drop(st);
             window.close();
@@ -207,6 +209,25 @@ fn build_ui(app: &gtk::Application, cfg: Rc<Config>) {
         entry.set_text(&cfg.query);
         entry.set_position(-1);
     }
+
+    // --- Klasörler (arka planda taranır, pencere beklemez) ----------------
+    if cfg.folders {
+        let opts = folders::FolderOptions {
+            roots: cfg.folder_roots.clone(),
+            depth: cfg.folder_depth,
+            exclude: cfg.folder_exclude.clone(),
+            max: cfg.folder_max,
+        };
+        let (state, entry) = (state.clone(), entry.clone());
+        glib::spawn_future_local(async move {
+            let Ok(found) = gio::spawn_blocking(move || folders::scan(opts)).await else { return };
+            state.borrow_mut().items.extend(apps::folder_items(found));
+            // Tarama bitmeden yazılmışsa sonuçları yenile
+            if !entry.text().is_empty() {
+                entry.emit_by_name::<()>("changed", &[]);
+            }
+        });
+    }
 }
 
 fn move_selection(list: &gtk::ListBox, step: i32) {
@@ -223,13 +244,20 @@ fn move_selection(list: &gtk::ListBox, step: i32) {
     }
 }
 
-fn make_row(app: &App, hit: &Hit, accent: Option<&str>, cfg: &Config) -> gtk::ListBoxRow {
+fn make_row(app: &Item, hit: &Hit, accent: Option<&str>, cfg: &Config) -> gtk::ListBoxRow {
     let hbox = gtk::Box::new(gtk::Orientation::Horizontal, 12);
 
     if cfg.icons {
-        let image = match app.info.icon() {
-            Some(gicon) => gtk::Image::from_gicon(&gicon),
-            None => gtk::Image::from_icon_name("application-x-executable"),
+        let image = match &app.kind {
+            Kind::App(info) => match info.icon() {
+                Some(gicon) => gtk::Image::from_gicon(&gicon),
+                None => gtk::Image::from_icon_name("application-x-executable"),
+            },
+            Kind::Folder { icon, .. } => {
+                // Temada özel ikon (folder-download vb.) yoksa düz klasör ikonu
+                let theme = gtk::IconTheme::for_display(&gdk::Display::default().unwrap());
+                gtk::Image::from_icon_name(if theme.has_icon(icon) { icon } else { "folder" })
+            }
         };
         image.set_pixel_size(cfg.icon_size);
         hbox.append(&image);

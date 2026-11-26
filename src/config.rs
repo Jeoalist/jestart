@@ -16,6 +16,12 @@ pub struct Config {
     pub placeholder: String,
     pub terminal: Option<String>,
     pub query: String,
+    pub folders: bool,
+    pub folder_depth: usize,
+    pub folder_roots: Vec<PathBuf>,
+    pub folder_exclude: Vec<String>,
+    pub folder_max: usize,
+    pub file_manager: Option<String>,
 }
 
 impl Default for Config {
@@ -34,6 +40,14 @@ impl Default for Config {
             placeholder: "Search applications…".into(),
             terminal: std::env::var("TERMINAL").ok().filter(|t| !t.is_empty()),
             query: String::new(),
+            folders: true,
+            folder_depth: 4,
+            folder_roots: vec![gtk::glib::home_dir()],
+            folder_exclude: ["node_modules", "target", "__pycache__", "venv", "site-packages"]
+                .map(String::from)
+                .to_vec(),
+            folder_max: 20000,
+            file_manager: None,
         }
     }
 }
@@ -66,6 +80,14 @@ OPTIONS:
     -t, --terminal <CMD>      terminal for Terminal=true apps (default: $TERMINAL,
                               otherwise GIO picks one)
     -q, --query <TEXT>        start with this text in the search box
+        --folders <yes|no>    also search folders (default: yes)
+        --folder-depth <N>    how many levels deep to scan (default: 4)
+        --folder-roots <DIRS> comma separated dirs to scan (default: ~)
+        --folder-exclude <NAMES>
+                              comma separated folder names to skip
+        --folder-max <N>      stop after this many folders (default: 20000)
+        --file-manager <CMD>  open folders with this (default: system default
+                              for inode/directory)
     -h, --help                show this help
     -V, --version             show version
 
@@ -101,6 +123,21 @@ fn unquote(v: &str) -> &str {
     }
 }
 
+fn split_list(v: &str) -> impl Iterator<Item = String> + '_ {
+    v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+fn expand_home(p: &str) -> PathBuf {
+    let home = gtk::glib::home_dir();
+    if p == "~" {
+        home
+    } else if let Some(rest) = p.strip_prefix("~/") {
+        home.join(rest)
+    } else {
+        PathBuf::from(p)
+    }
+}
+
 pub fn default_path() -> PathBuf {
     gtk::glib::user_config_dir().join("jestart/config.ini")
 }
@@ -125,6 +162,12 @@ impl Config {
             "placeholder" => self.placeholder = v.to_string(),
             "terminal" => self.terminal = Some(v.to_string()).filter(|t| !t.is_empty()),
             "query" => self.query = v.to_string(),
+            "folders" => self.folders = parse_bool(key, v)?,
+            "folder-depth" => self.folder_depth = parse_num(key, v)?,
+            "folder-roots" => self.folder_roots = split_list(v).map(|d| expand_home(&d)).collect(),
+            "folder-exclude" => self.folder_exclude = split_list(v).collect(),
+            "folder-max" => self.folder_max = parse_num(key, v)?,
+            "file-manager" => self.file_manager = Some(v.to_string()).filter(|t| !t.is_empty()),
             _ => return Err(format!("unknown option '{key}'")),
         }
         Ok(())
@@ -198,6 +241,10 @@ impl Config {
                 }
                 "--no-desc" => {
                     c.show_desc = false;
+                    continue;
+                }
+                "--no-folders" => {
+                    c.folders = false;
                     continue;
                 }
                 "--no-icons" => {

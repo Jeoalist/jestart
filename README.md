@@ -15,7 +15,11 @@ A small application launcher for Wayland, written in Rust with GTK4 and
   The launcher itself only defines shape: rounded corners, spacing and a shadow.
 - **Fuzzy search** over names, generic names, keywords and executables, with
   matched letters highlighted in the theme's accent color.
-- **Learns what you use:** frequently launched apps rank higher.
+- **Finds folders too.** Folders in your home directory show up next to apps
+  and open in your file manager. Type a path like `dev/proj` or `~/Doc` to
+  search full paths. Scanning runs in the background each time the launcher
+  opens (a few milliseconds for a typical home), nothing stays running.
+- **Learns what you use:** frequently opened apps and folders rank higher.
 - **Toggle:** running it again while it is open closes it, so one keybinding
   opens and closes it.
 
@@ -78,7 +82,18 @@ show-desc = yes        # description line under the app name
 font-size = 11         # points; default comes from your GTK theme
 placeholder = Search applications…
 terminal = foot        # for Terminal=true apps
+
+folders = yes          # also search folders
+folder-depth = 4       # how many levels deep to scan
+folder-roots = ~       # comma separated dirs to scan
+folder-exclude = node_modules, target, __pycache__, venv, site-packages
+folder-max = 20000     # stop scanning after this many folders
+file-manager = nemo    # default: system default for inode/directory
 ```
+
+Hidden folders (starting with `.`) and symlinks are never scanned. Folders
+open with the system default for `inode/directory`
+(`xdg-mime query default inode/directory`) unless `file-manager` is set.
 
 Every key also works as a command line option (`--background-opacity 0.8`,
 `--icons no`, …), which overrides the file. Other options:
@@ -88,6 +103,7 @@ Every key also works as a command line option (`--background-opacity 0.8`,
 -q, --query <TEXT>    start with this text in the search box
     --no-icons        same as --icons no
     --no-desc         same as --show-desc no
+    --no-folders      same as --folders no
 ```
 
 Apps marked `Terminal=true` are started as `<terminal> -e sh -c <command>`.
