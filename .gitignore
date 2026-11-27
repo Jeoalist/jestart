@@ -1,1 +1,8 @@
 /target
+
+# graphify knowledge graph (local)
+graphify-out/
+
+# agent notes (local)
+AGENTS.md
+CLAUDE.md
