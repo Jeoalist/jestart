@@ -27,8 +27,10 @@ A small application launcher for Wayland, written in Rust with GTK4 and
 
 - A Wayland compositor with `wlr-layer-shell` (Hyprland, Sway, niri, river,
   Wayfire, KDE Plasma, …). Without it, a normal window is used.
-- GTK ≥ 4.12 and gtk4-layer-shell ≥ 1.0 (runtime and development files)
-- Rust (stable)
+- GTK ≥ 4.12 and gtk4-layer-shell ≥ 1.0
+- To build from source: their development files and Rust (stable)
+
+Development packages (only needed to build from source):
 
 | Distro        | Packages                                  |
 |---------------|-------------------------------------------|
@@ -38,13 +40,44 @@ A small application launcher for Wayland, written in Rust with GTK4 and
 
 ## Install
 
+### Prebuilt binary (x86_64)
+
+Download the latest `jestart-*-x86_64-linux.tar.gz` from
+[Releases](https://github.com/Jeoalist/jestart/releases/latest). It needs
+**glibc ≥ 2.39** (Arch, Fedora 40+, Ubuntu 24.04+, Debian 13+) and the GTK
+runtime libraries:
+
+| Distro        | Runtime packages                          |
+|---------------|-------------------------------------------|
+| Arch          | `gtk4 gtk4-layer-shell`                   |
+| Fedora        | `gtk4 gtk4-layer-shell`                   |
+| Debian/Ubuntu | `libgtk-4-1 libgtk4-layer-shell0`         |
+
+```sh
+VERSION=v0.1.0
+curl -LO https://github.com/Jeoalist/jestart/releases/download/$VERSION/jestart-$VERSION-x86_64-linux.tar.gz
+tar xzf jestart-$VERSION-x86_64-linux.tar.gz
+install -Dm755 jestart-$VERSION-x86_64-linux/jestart ~/.local/bin/jestart
+
+# optional: start from the example config
+mkdir -p ~/.config/jestart
+cp jestart-$VERSION-x86_64-linux/config.example.ini ~/.config/jestart/config.ini
+```
+
+Make sure `~/.local/bin` is in your `PATH` (or use the full path in your
+keybinding).
+
+### From source
+
+Needs the development packages from [Requirements](#requirements) and Rust:
+
 ```sh
 git clone https://github.com/Jeoalist/jestart
 cd jestart
 cargo install --path .
 ```
 
-This puts `jestart` in `~/.cargo/bin`.
+This puts `jestart` in `~/.cargo/bin`. Use this on systems with an older glibc.
 
 ## Usage
 
